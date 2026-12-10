@@ -1,0 +1,22 @@
+[component]
+name = "SigmaOS-dpkg-shlibdeps"
+kind = "tool"
+version = "0.1.0"
+format = "rust"
+id = "dpkg-shlibdeps"
+license = "GPL-3.0-or-later"
+description = "dpkg-shlibdeps-compatible shared library dependency resolver: analyses ELF binaries, resolves NEEDED libs via shlibs/symbols files, writes shlibs:Depends into debian/substvars"
+
+[component.metadata]
+category = "packaging"
+branch = "main"
+docs = "README.md"
+
+[contract]
+provides = ["dpkg-shlibdeps", "sigmaos-dpkg-shlibdeps"]
+depends_on = ["sigmaos-dpkg-shlibs", "sigmaos-dpkg-architecture", "sigmaos-dpkg"]
+
+[maturity]
+status = "stable"
+test_evidence = "cargo test: 6 unit tests + 6 AAA CLI integration tests green; clippy -D warnings clean; fmt clean"
+next_milestone = "differential-verified substvars output against real dpkg-shlibdeps on a fixture package"

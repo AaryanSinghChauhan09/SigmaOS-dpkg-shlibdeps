@@ -1,0 +1,28 @@
+# AGENTS.md — SigmaOS-dpkg-shlibdeps
+
+## Build & Test
+
+```sh
+cargo build
+cargo test
+cargo clippy -- -D warnings
+cargo fmt --check
+```
+
+## Rules
+
+- No unsafe code (`#![forbid(unsafe_code)]`).
+- No hardcoded secrets — env vars or secret manager only.
+- GPL-3.0-or-later. SigmaOS identity only; no upstream project references.
+- Single `main` branch; tests follow AAA pattern.
+- Component manifest: `COMPONENT.toml`. Interconnect: `tools-sigmaos.sh`.
+- NO DEMO & NO STUB — real working code only.
+
+## Component notes
+
+- Inspired by `dpkg-shlibdeps` (dpkg-dev); adopts Debian packaging conventions.
+- Dependency fields in increasing strength: Suggests/Recommends/Depends/Pre-Depends.
+- Resolution order: local shlibs (-L) → symbols file → package shlibs → dpkg info.
+- Untyped shlibs entries apply to all package types; typed entries (e.g. `udeb:`) are filtered.
+- Substvars file updated atomically (temp + rename) to prevent truncation on crash.
+- Depends on `sigmaos-dpkg-shlibs` for ELF/objdump analysis and library path setup.
