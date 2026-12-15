@@ -23,6 +23,8 @@ path = "src/lib.rs"
 sigmaos_dpkg_shlibs = { package = "sigmaos-dpkg-shlibs", path = "../SigmaOS-dpkg-shlibs" }
 sigmaos_dpkg = { path = "../SigmaOS-dpkg" }
 sigmaos_dpkg_architecture = { package = "sigmaos-dpkg-architecture", path = "../SigmaOS-dpkg-architecture" }
+sigmaos_dpkg_query = { package = "sigmaos-dpkg-query", path = "../SigmaOS-dpkg-query" }
+indexmap = "2"
 regex = "1"
 
 [dev-dependencies]
