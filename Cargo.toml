@@ -20,10 +20,10 @@ name = "sigmaos_dpkg_shlibdeps"
 path = "src/lib.rs"
 
 [dependencies]
-sigmaos_dpkg_shlibs = { package = "sigmaos-dpkg-shlibs", path = "../SigmaOS-dpkg-shlibs" }
-sigmaos_dpkg = { path = "../SigmaOS-dpkg" }
-sigmaos_dpkg_architecture = { package = "sigmaos-dpkg-architecture", path = "../SigmaOS-dpkg-architecture" }
-sigmaos_dpkg_query = { package = "sigmaos-dpkg-query", path = "../SigmaOS-dpkg-query" }
+sigmaos_dpkg_shlibs = { package = "sigmaos-dpkg-shlibs", git = "https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-shlibs.git", rev = "4cb082620bf694a6e94dd6071405862595f4c829" }
+sigmaos_dpkg = { git = "https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg.git", rev = "2a8837f96629b76f0678b3a10347ddfca776ec1f" }
+sigmaos_dpkg_architecture = { package = "sigmaos-dpkg-architecture", git = "https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-architecture.git", rev = "2ac9fba42eeae449666744ea3a4fd1ac34e2d072" }
+sigmaos_dpkg_query = { package = "sigmaos-dpkg-query", git = "https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-query.git", rev = "6365e0465f84c2e7d8910bbea905200fb8ab29a4" }
 indexmap = "2"
 regex = "1"
 
