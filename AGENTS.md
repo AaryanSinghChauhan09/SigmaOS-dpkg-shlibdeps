@@ -26,3 +26,7 @@ cargo fmt --check
 - Untyped shlibs entries apply to all package types; typed entries (e.g. `udeb:`) are filtered.
 - Substvars file updated atomically (temp + rename) to prevent truncation on crash.
 - Depends on `sigmaos-dpkg-shlibs` for ELF/objdump analysis and library path setup.
+
+## Repository Skill
+
+- Read `.agents/skills/sigmaos-dpkg-shlibdeps-maintenance/SKILL.md` before changing code, tests, manifests, or documentation.
