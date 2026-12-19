@@ -25,6 +25,16 @@ Key options:
 | `-T<file>` | Target substvars file |
 | `--ignore-missing-info` | Don't fail when dependency information is absent |
 
+## Packaging
+
+`scripts/build-deb.sh` builds the binary with cargo and packs it as
+`sigmaos-dpkg-shlibdeps_<ver>_<arch>.deb` via `dpkg-deb` for the SigmaOS Debian overlay
+(`SigmaOS-pkgs-deb`, suite `trixie-sigmaos`). The binary
+installs as `/usr/bin/sigmaos-dpkg-shlibdeps` — never the upstream archive name — so
+it cannot collide with the corresponding Debian package.
+`tests/build-deb.sh` verifies the package. Flags: `--debug`,
+`--output=DIR`, `--version=VER` (default `0.1.0-1` from `Cargo.toml`).
+
 ## See Also
 
 - [SigmaOS-dpkg-shlibs](../SigmaOS-dpkg-shlibs) — ELF analysis and symbol file library
