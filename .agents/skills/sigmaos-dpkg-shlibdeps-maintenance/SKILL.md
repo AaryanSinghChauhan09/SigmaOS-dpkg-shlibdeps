@@ -1,6 +1,6 @@
 ---
 name: sigmaos-dpkg-shlibdeps-maintenance
-description: Maintain SigmaOS-dpkg-shlibdeps (packaging): dpkg-shlibdeps-compatible shared library dependency resolver: analyses ELF binaries, resolves NEEDED libs via shlibs/symbols files, writes shlibs:Depends into debian/substvars
+description: "Maintain SigmaOS-dpkg-shlibdeps (packaging): dpkg-shlibdeps-compatible shared library dependency resolver: analyses ELF binaries, resolves NEEDED libs via shlibs/symbols files, writes shlibs:Depends into debian/substvars"
 ---
 
 # SigmaOS-dpkg-shlibdeps Maintenance & Parity Skill
