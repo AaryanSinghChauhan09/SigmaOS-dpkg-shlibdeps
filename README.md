@@ -37,6 +37,6 @@ it cannot collide with the corresponding Debian package.
 
 ## See Also
 
-- [SigmaOS-dpkg-shlibs](../SigmaOS-dpkg-shlibs) — ELF analysis and symbol file library
-- [SigmaOS-dpkg-gensymbols](../SigmaOS-dpkg-gensymbols) — symbols file generator
-- [SigmaOS-dpkg](../SigmaOS-dpkg) — core dpkg library
+- [SigmaOS-dpkg-shlibs](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-shlibs) — ELF analysis and symbol file library
+- [SigmaOS-dpkg-gensymbols](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-gensymbols) — symbols file generator
+- [SigmaOS-dpkg](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg) — core dpkg library
