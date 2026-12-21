@@ -25,12 +25,12 @@ Use this skill whenever modifying `SigmaOS-dpkg-shlibdeps` code, tests, manifest
 
 ## 2. Current Status
 
-- **Working State:** Not recorded
-- **Maturity:** Not recorded
-- **Test Evidence:** Not recorded
-- **Next Milestone:** Not recorded
-- **CI Workflows:** Not recorded
-- **Git State:** Not recorded
+- **Working State:** Implemented — dpkg-shlibdeps CLI/library present; faithful-port audit pending
+- **Maturity:** Functional; pre-parity-audit
+- **Test Evidence:** 10 cargo tests; differential parity vs installed reference not yet run (tracked in wiki REMAINING_WORK.md P1 queue)
+- **Next Milestone:** Differential-verify against the installed reference tool, then port gaps (see wiki REMAINING_WORK.md)
+- **CI Workflows:** .github/workflows/ci.yml
+- **Git State:** `main` @ f754294 clean, pushed
 
 ## 3. Rules & Guidelines
 
