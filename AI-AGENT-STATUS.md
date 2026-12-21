@@ -8,10 +8,10 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-dpkg-shlibdeps
 - **Description:** dpkg-shlibdeps-compatible shared library dependency resolver: analyses ELF binaries, resolves NEEDED libs via shlibs/symbols files, writes shlibs:Depends into debian/substvars
-- **Implementation:** Rust crate — 2 source file(s), ~2443 LOC
+- **Implementation:** Rust — 3 source file(s), ~2673 LOC + 3 shell script(s), ~137 LOC
 - **Language:** rust · **Maturity:** stable
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** docs(readme): fix broken relative See Also links to GitHub URLs (2026-12-20)
+- **Last commit:** docs(skill): fill maintenance status fields with verified parity state (2026-12-21)
 - **Working tree:** clean
 
 ## Connection status
