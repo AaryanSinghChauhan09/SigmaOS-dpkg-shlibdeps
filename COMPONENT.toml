@@ -13,7 +13,7 @@ branch = "main"
 docs = "README.md"
 
 [contract]
-provides = ["dpkg-shlibdeps", "sigmaos-dpkg-shlibdeps"]
+provides = ["sigmaos-dpkg-shlibdeps"]
 depends_on = ["sigmaos-dpkg-shlibs", "sigmaos-dpkg-architecture", "sigmaos-dpkg"]
 
 [maturity]
