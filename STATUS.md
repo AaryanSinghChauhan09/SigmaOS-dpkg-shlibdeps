@@ -50,3 +50,16 @@ systems:
 
 See `AGENTS.md` — it is the authoritative rule set (build/test gates, no-unsafe, AAA tests,
 GPL-3.0-or-later, SigmaOS identity, no upstream references, fail-fast, secure defaults).
+
+<!-- sigmaos-whats-next:begin -->
+
+## What's next
+
+- **Declared maturity:** `stable`
+- **Next milestone:** perl-hash-order debug-line parity at -vv/-vvv (cosmetic); multi-arch soname resolution edge cases
+- **Test evidence:** cargo test: 10 AAA CLI integration tests green; clippy --all-targets -D warnings clean; fmt clean; differential vs Ubuntu dpkg-shlibdeps 1.22.6ubuntu6.6: 29/32 cases byte-identical (rest: --version branding, perl hash-order debug lines); tests/build-deb.sh PASS
+- Declared next milestone: perl-hash-order debug-line parity at -vv/-vvv (cosmetic); multi-arch soname resolution edge cases
+- Regression-watch: keep parity audits green, respond to fleet issues, and document behavior changes in `wiki/`.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
+
+<!-- sigmaos-whats-next:end -->
