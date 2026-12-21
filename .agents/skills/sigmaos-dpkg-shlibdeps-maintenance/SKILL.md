@@ -19,7 +19,7 @@ Use this skill whenever modifying `SigmaOS-dpkg-shlibdeps` code, tests, manifest
 | **Category** | Package Management |
 | **Language** | unknown |
 | **License** | GPL-3.0-or-later |
-| **Tier** | Not recorded |
+| **Tier** | Not declared in COMPONENT.toml |
 | **Provides** | "dpkg-shlibdeps", "sigmaos-dpkg-shlibdeps" |
 | **Depends on** | "sigmaos-dpkg-shlibs", "sigmaos-dpkg-architecture", "sigmaos-dpkg" |
 
