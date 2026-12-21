@@ -4,7 +4,7 @@ dpkg-shlibdeps-compatible shared library dependency resolver: analyses ELF binar
 
 ## Overview
 
-`SigmaOS-dpkg-shlibdeps` is a SigmaOS component repository. It follows the fleet-wide
+`SigmaOS-dpkg-shlibdeps` — dpkg-shlibdeps-compatible shared library dependency resolver: analyses ELF binaries, resolves NEEDED libs via shlibs/symbols files, writes shlibs:Depends into debian/substvars. It follows the fleet-wide
 engineering principles: single responsibility, fail-fast errors, secure
 defaults, AAA-tested code, and SigmaOS identity only.
 
