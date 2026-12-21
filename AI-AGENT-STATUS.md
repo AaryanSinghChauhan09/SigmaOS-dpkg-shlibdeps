@@ -11,8 +11,8 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust — 3 source file(s), ~2673 LOC + 3 shell script(s), ~137 LOC
 - **Language:** rust · **Maturity:** stable
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** docs(skill): fill maintenance status fields with verified parity state (2026-12-21)
-- **Working tree:** clean
+- **Last commit:** docs(status): add generated What's-next block (maturity + milestone) (2026-12-21)
+- **Working tree:** 1 uncommitted change(s)
 
 ## Connection status
 
@@ -22,6 +22,15 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Interconnect:** `tools-sigmaos.sh` present
 - **Provides:** dpkg-shlibdeps, sigmaos-dpkg-shlibdeps
 - **Depends on:** sigmaos-dpkg-shlibs, sigmaos-dpkg-architecture, sigmaos-dpkg
+
+## What's next
+
+- **Declared maturity:** `stable`
+- **Next milestone:** perl-hash-order debug-line parity at -vv/-vvv (cosmetic); multi-arch soname resolution edge cases
+- **Test evidence:** cargo test: 10 AAA CLI integration tests green; clippy --all-targets -D warnings clean; fmt clean; differential vs Ubuntu dpkg-shlibdeps 1.22.6ubuntu6.6: 29/32 cases byte-identical (rest: --version branding, perl hash-order debug lines); tests/build-deb.sh PASS
+- Declared next milestone: perl-hash-order debug-line parity at -vv/-vvv (cosmetic); multi-arch soname resolution edge cases
+- Regression-watch: keep parity audits green, respond to fleet issues, and document behavior changes in `wiki/`.
+- Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
 
 ## AI agent rules for future development
 
