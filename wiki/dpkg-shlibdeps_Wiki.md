@@ -6,7 +6,7 @@ dpkg-shlibdeps-compatible shared library dependency resolver: analyses ELF binar
 
 SigmaOS-dpkg-shlibdeps is a SigmaOS component. **Kind:** tool · **Category:** packaging
 
-**Provides:** `dpkg-shlibdeps` `sigmaos-dpkg-shlibdeps`
+**Provides:** `sigmaos-dpkg-shlibdeps`
 
 **Depends on:** `sigmaos-dpkg-shlibs` `sigmaos-dpkg-architecture` `sigmaos-dpkg`
 
