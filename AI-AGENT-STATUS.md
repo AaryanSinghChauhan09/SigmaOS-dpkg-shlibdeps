@@ -11,8 +11,8 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 - **Implementation:** Rust — 3 source file(s), ~2673 LOC + 3 shell script(s), ~137 LOC
 - **Language:** rust · **Maturity:** stable
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** fix: replace scaffold Apache-2.0 LICENSE with GPL-3.0-or-later text (2026-12-22)
-- **Working tree:** 1 uncommitted change(s)
+- **Last commit:** fix: sync depends_on contract with ACTIVE registry wiring (2026-12-22)
+- **Working tree:** clean
 
 ## Connection status
 
