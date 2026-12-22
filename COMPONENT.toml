@@ -14,7 +14,7 @@ docs = "README.md"
 
 [contract]
 provides = ["sigmaos-dpkg-shlibdeps"]
-depends_on = ["SigmaOS-dpkg-shlibs", "SigmaOS-dpkg"]
+depends_on = ["SigmaOS-dpkg", "SigmaOS-dpkg-architecture", "SigmaOS-dpkg-shlibs"]
 [maturity]
 status = "stable"
 test_evidence = "cargo test: 10 AAA CLI integration tests green; clippy --all-targets -D warnings clean; fmt clean; differential vs Ubuntu dpkg-shlibdeps 1.22.6ubuntu6.6: 29/32 cases byte-identical (rest: --version branding, perl hash-order debug lines); tests/build-deb.sh PASS"

@@ -8,7 +8,7 @@ SigmaOS-dpkg-shlibdeps is a SigmaOS component. **Kind:** tool · **Category:** p
 
 **Provides:** `sigmaos-dpkg-shlibdeps`
 
-**Depends on:** `SigmaOS-dpkg-shlibs` `SigmaOS-dpkg`
+**Depends on:** `SigmaOS-dpkg` `SigmaOS-dpkg-architecture` `SigmaOS-dpkg-shlibs`
 
 **License:** GPL-3.0-or-later · **Maturity:** stable
 

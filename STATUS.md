@@ -16,7 +16,7 @@
 ## Contract
 
 - Provides:  `sigmaos-dpkg-shlibdeps`
-- Depends on:  SigmaOS-dpkg-shlibs  SigmaOS-dpkg
+- Depends on:  SigmaOS-dpkg  SigmaOS-dpkg-architecture  SigmaOS-dpkg-shlibs
 - Interconnect hook: `tools-sigmaos.sh`
 
 ## Connection status
