@@ -17,5 +17,5 @@ provides = ["sigmaos-dpkg-shlibdeps"]
 depends_on = ["SigmaOS-dpkg", "SigmaOS-dpkg-architecture", "SigmaOS-dpkg-shlibs"]
 [maturity]
 status = "Stable"
-test_evidence = "cargo test: 10 AAA CLI integration tests green; clippy --all-targets -D warnings clean; fmt clean; differential vs Ubuntu dpkg-shlibdeps 1.22.6ubuntu6.6: 29/32 cases byte-identical (rest: --version branding, perl hash-order debug lines); tests/build-deb.sh PASS"
-next_milestone = "perl-hash-order debug-line parity at -vv/-vvv (cosmetic); multi-arch soname resolution edge cases"
+test_evidence = "cargo test: 10 AAA CLI integration tests green; clippy/fmt clean; differential vs dpkg-shlibdeps 1.22.6 re-verified 2026-12-23 on synthetic ELF+shlibs fixtures: all joined-option scenarios byte-identical (stdout/stderr/rc); known edges: --version branding, -v stdout/stderr interleave under merged 2>&1, perl-hash positional order; tests/build-deb.sh PASS"
+next_milestone = "re-run differential sweep on dpkg point releases"

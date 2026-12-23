@@ -25,10 +25,10 @@ Use this skill whenever modifying `SigmaOS-dpkg-shlibdeps` code, tests, manifest
 
 ## 2. Current Status
 
-- **Working State:** Implemented — dpkg-shlibdeps CLI/library present; faithful-port audit pending
-- **Maturity:** Functional; pre-parity-audit
-- **Test Evidence:** 10 cargo tests; differential parity vs installed reference not yet run (tracked in wiki REMAINING_WORK.md P1 queue)
-- **Next Milestone:** Differential-verify against the installed reference tool, then port gaps (see wiki REMAINING_WORK.md)
+- **Working State:** Implemented — faithful port of dpkg-shlibdeps 1.22.6 complete and differential-verified
+- **Maturity:** Differential-verified vs dpkg-shlibdeps 1.22.6 (joined-arg scenarios byte-identical; known edges below)
+- **Test Evidence:** 10 cargo tests; differential vs dpkg-shlibdeps 1.22.6 on synthetic ELF fixtures — all joined-option scenarios byte-identical (stdout/stderr/rc). Known edges: argv[0] prog-name + --version branding; `-v` debug lines interleave differently under merged 2>&1 (perl block-buffers stdout, Rust line-buffers — streams identical separately); multi-positional error order is nondeterministic upstream (perl hash seed).
+- **Next Milestone:** Re-run differential sweep on dpkg point releases
 - **CI Workflows:** .github/workflows/ci.yml
 - **Git State:** `main` @ f754294 clean, pushed
 
