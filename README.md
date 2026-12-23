@@ -46,3 +46,7 @@ it cannot collide with the corresponding Debian package.
 - [SigmaOS-dpkg-shlibs](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-shlibs) — ELF analysis and symbol file library
 - [SigmaOS-dpkg-gensymbols](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-gensymbols) — symbols file generator
 - [SigmaOS-dpkg](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg) — core dpkg library
+
+## Depends on
+
+- [SigmaOS-dpkg-architecture](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-architecture) — Resolves build, host, and target architecture names, GNU tuples, and multiarch paths
