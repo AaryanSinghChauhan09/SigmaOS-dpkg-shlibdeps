@@ -12,8 +12,8 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::io::Write;
-use std::path::Path;
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
 use indexmap::IndexMap;
@@ -24,7 +24,7 @@ use sigmaos_dpkg_shlibs::paths::{add_library_dir, find_library, get_library_path
 use sigmaos_dpkg_shlibs::symbol;
 use sigmaos_dpkg_shlibs::symbolfile::SymbolFile;
 use sigmaos_dpkg_shlibs::{
-    debug, error, errormsg, set_debug_level, syserr, version_compare, warning,
+    debug, error, errormsg, perl_warn, set_debug_level, syserr, version_compare, warning,
 };
 
 // ── constants ──────────────────────────────────────────────────────────
@@ -37,6 +37,9 @@ const WARN_DEP_AVOIDABLE: u64 = 2;
 const WARN_NOT_NEEDED: u64 = 4;
 
 const CONFDIR: &str = "/etc/dpkg";
+
+/// `$Dpkg::PROGVERSION`.
+pub const DPKG_PROGVERSION: &str = "1.23.7";
 
 // ── reporting helpers (sprintf-style, matching Dpkg::ErrorHandling) ────
 
@@ -588,13 +591,13 @@ fn deps_parse(
             let mut s = match simple_parse_string(&dep_or, build_dep) {
                 Some(s) => s,
                 None => {
-                    warn_s("can't parse dependency %s", &[&dep_or]);
+                    warn_s("cannot parse dependency %s", &[&dep_or]);
                     return None;
                 }
             };
             // `not defined $dep_simple->{package}` → warn + fail whole parse.
             if s.package.is_none() {
-                warn_s("can't parse dependency %s", &[&dep_or]);
+                warn_s("cannot parse dependency %s", &[&dep_or]);
                 return None;
             }
             if reduce_restrictions {
@@ -623,11 +626,6 @@ fn deps_concat(list: &[Option<String>]) -> String {
         .filter_map(|x| x.clone())
         .collect::<Vec<_>>()
         .join(", ")
-}
-
-/// `Dpkg::Version->new($v)->is_valid()`.
-fn debian_version_is_valid(v: &str) -> bool {
-    sigmaos_dpkg::control::DebianVersion::parse(v).is_ok()
 }
 
 /// `get_min_version_from_deps($dep, $pkg)` — max version over GE/GT deps.
@@ -684,7 +682,7 @@ fn extract_from_shlibs(
         Some(x) => x,
         None => {
             warn_s(
-                "can't extract name and version from library name '%s'",
+                "cannot extract name and version from library name '%s'",
                 &[soname],
             );
             cache.insert(key, None);
@@ -696,7 +694,7 @@ fn extract_from_shlibs(
         Err(e) => {
             sigmaos_dpkg_shlibs::set_errno(&e);
             syserr(&format!(
-                "unable to open shared libs info file '{shlibfile}'"
+                "unable to open shared libs metadata file '{shlibfile}'"
             ));
         }
     };
@@ -735,7 +733,7 @@ fn extract_from_shlibs(
         }
         let Some(c) = re.captures(line) else {
             warn_s(
-                "shared libs info file '%s' line %d: bad line '%s'",
+                "shared libs metadata file '%s' line %d: bad line '%s'",
                 &[shlibfile, &line_no.to_string(), line],
             );
             continue;
@@ -778,11 +776,17 @@ fn symfile_has_soname(
 
 // ── substvars ──────────────────────────────────────────────────────────
 
+/// `SUBSTVAR_ATTR_*` bits (only the ones `output()` consults).
+const ATTR_USED: u8 = 1;
+const ATTR_AUTO: u8 = 2;
+const ATTR_OPT: u8 = 8;
+const ATTR_REQ: u8 = 32;
+const ATTR_IMPL: u8 = 64;
+
 #[derive(Debug, Clone)]
 struct SubstVar {
     value: String,
-    opt: bool,
-    auto: bool,
+    attr: u8,
 }
 
 /// `Dpkg::Substvars`.
@@ -794,11 +798,13 @@ struct Substvars {
 impl Substvars {
     fn new() -> Self {
         let mut v = Substvars::default();
-        let progversion = env!("CARGO_PKG_VERSION");
-        let upstream = progversion
-            .rsplit_once('-')
-            .map(|(a, _)| a.to_string())
-            .unwrap_or_else(|| progversion.to_string());
+        let progversion = DPKG_PROGVERSION;
+        // `$self->{vars}{'dpkg:Upstream-Version'} =~ s/-[^-]+$//`
+        let upstream = match progversion.rfind('-') {
+            Some(i) if i + 1 < progversion.len() => progversion[..i].to_string(),
+            _ => progversion.to_string(),
+        };
+        let auto = ATTR_USED | ATTR_AUTO;
         for (k, val) in [
             ("Newline", "\n".to_string()),
             ("Space", " ".to_string()),
@@ -810,33 +816,32 @@ impl Substvars {
                 k.to_string(),
                 SubstVar {
                     value: val,
-                    opt: false,
-                    auto: true,
+                    attr: auto,
                 },
             );
         }
         v
     }
 
-    fn set(&mut self, key: &str, value: &str, opt: bool) {
+    /// `set($key, $value, $attr)` — DEEP bit is expansion-only, skipped.
+    fn set(&mut self, key: &str, value: &str, attr: u8) {
         self.vars.insert(
             key.to_string(),
             SubstVar {
                 value: value.to_string(),
-                opt,
-                auto: false,
+                attr,
             },
         );
     }
 
     fn set_as_used(&mut self, key: &str, value: &str) {
-        self.set(key, value, false);
+        self.set(key, value, ATTR_USED);
     }
 
     /// `parse($fh, $varlistfile)` — bad lines die via `error()`.
     fn parse(&mut self, content: &str, varlistfile: &str) {
         static LINE_RE: OnceLock<Regex> = OnceLock::new();
-        let re = LINE_RE.get_or_init(|| Regex::new(r"^(\w[-:0-9A-Za-z]*)(\?)?=(.*)$").unwrap());
+        let re = LINE_RE.get_or_init(|| Regex::new(r"^(\w[-:0-9A-Za-z]*)([?!\$])?=(.*)$").unwrap());
         // perl `while (<$fh>)` + `s/\s*\n$//` — trailing ws stripped on all
         // but a final unterminated line.
         let terminated = content.ends_with('\n');
@@ -862,8 +867,14 @@ impl Substvars {
                     i + 1
                 ));
             };
-            let opt = c.get(2).is_some();
-            self.set(&c[1], c.get(3).map(|m| m.as_str()).unwrap_or(""), opt);
+            let value = c.get(3).map(|m| m.as_str()).unwrap_or("");
+            let attr = match c.get(2).map(|m| m.as_str()) {
+                Some("?") => ATTR_OPT,
+                Some("!") => ATTR_REQ,
+                Some("$") => ATTR_IMPL,
+                _ => 0,
+            };
+            self.set(&c[1], value, attr);
         }
     }
 
@@ -886,10 +897,18 @@ impl Substvars {
         let mut out = String::new();
         for k in keys {
             let v = &self.vars[k];
-            if v.auto {
+            if v.attr & ATTR_AUTO != 0 {
                 continue;
             }
-            let op = if v.opt { "?=" } else { "=" };
+            let op = if v.attr & ATTR_OPT != 0 {
+                "?="
+            } else if v.attr & ATTR_REQ != 0 {
+                "!="
+            } else if v.attr & ATTR_IMPL != 0 {
+                "$="
+            } else {
+                "="
+            };
             out.push_str(&format!("{k}{op}{}\n", v.value));
         }
         out
@@ -1009,8 +1028,11 @@ fn write_file_maybe_compressed(path: &str, data: &str) -> std::io::Result<()> {
 /// Parsed options mirroring `dpkg-shlibdeps` flags.
 #[derive(Debug)]
 pub struct ShlibdepsOptions {
-    /// Executables → target dependency field (insertion = `keys %exec` order).
-    pub targets: IndexMap<String, String>,
+    /// `@execs` — (file, depfield-at-push-time) pairs in argv order;
+    /// `None` depfield means "not yet set by -d" (perl `undef`).
+    pub execs: Vec<(String, Option<String>)>,
+    /// `--package=<pkg>`.
+    pub oppackage: Option<String>,
     /// `-l<dir>` — private shared library search dirs.
     pub lib_dirs: Vec<String>,
     /// `-p<prefix>` — substvars variable prefix (default `shlibs`).
@@ -1021,8 +1043,8 @@ pub struct ShlibdepsOptions {
     pub varlistfile: String,
     /// `-L<file>` — local shlibs file (default `debian/shlibs.local`).
     pub shlibslocal: String,
-    /// `-t<type>` — package type (default `deb`).
-    pub packagetype: String,
+    /// `-t<type>` — package type (`//=` resolved later; `None` = unset).
+    pub packagetype: Option<String>,
     /// `-x<package>` — exclusion regex sources.
     pub exclude: Vec<String>,
     /// `-S<dir>` — package build dirs to search first.
@@ -1042,13 +1064,14 @@ pub struct ShlibdepsOptions {
 impl Default for ShlibdepsOptions {
     fn default() -> Self {
         Self {
-            targets: IndexMap::new(),
+            execs: Vec::new(),
+            oppackage: None,
             lib_dirs: Vec::new(),
             varname_prefix: "shlibs".to_string(),
             output_stdout: false,
             varlistfile: "debian/substvars".to_string(),
             shlibslocal: "debian/shlibs.local".to_string(),
-            packagetype: "deb".to_string(),
+            packagetype: None,
             exclude: Vec::new(),
             pkg_dir_to_search: Vec::new(),
             pkg_dir_to_ignore: Vec::new(),
@@ -1204,14 +1227,15 @@ fn field_capitalize(field: &str) -> String {
 /// `dpkg-build-api (= v)` entry in the source build-depends. The result is
 /// cached process-wide in perl; here the caller mirrors it via env for the
 /// shlibs crate's `build_api()`.
-fn get_build_api(fields: &BTreeMap<String, String>) -> i64 {
+fn get_build_api(fields: &Stanza) -> i64 {
     let raw: String = if let Ok(v) = std::env::var("DPKG_BUILD_API") {
         v
     } else {
+        let field = |n: &str| fields.get(&n.to_lowercase()).and_then(|v| v.as_deref());
         let bd = deps_concat(&[
-            fields.get("Build-Depends").cloned(),
-            fields.get("Build-Depends-Indep").cloned(),
-            fields.get("Build-Depends-Arch").cloned(),
+            field("Build-Depends").map(str::to_string),
+            field("Build-Depends-Indep").map(str::to_string),
+            field("Build-Depends-Arch").map(str::to_string),
         ]);
         let host = sigmaos_dpkg_architecture::get_host_arch();
         let profiles: Vec<String> = std::env::var("DEB_BUILD_PROFILES")
@@ -1228,15 +1252,17 @@ fn get_build_api(fields: &BTreeMap<String, String>) -> i64 {
             if s.relation != Some(Rel::Eq) {
                 error("dpkg build API level needs an exact version");
             }
-            let v = s.version.clone().unwrap_or_default();
+            let v = s.version.clone();
+            // `defined $build_api and $build_api ne $dep->{version}`.
             if let Some(prev) = &api {
-                if prev != &v {
+                if prev.as_str() != v.as_deref().unwrap_or("") {
                     error(&format!(
-                        "dpkg build API level with conflicting versions: {prev} vs {v}"
+                        "dpkg build API level with conflicting versions: {prev} vs {}",
+                        v.as_deref().unwrap_or("")
                     ));
                 }
             }
-            api = Some(v);
+            api = v;
         }
         // `$build_api //= DEFAULT_BUILD_API` ('0').
         api.unwrap_or_else(|| "0".to_string())
@@ -1261,6 +1287,10 @@ struct Ctx {
     host_arch: String,
     build_profiles: Vec<String>,
     cur_field: String,
+    /// Resolved `$packagetype` (`//=` chain applied).
+    packagetype: String,
+    /// Resolved `%exec` — file → dependency field.
+    exec: IndexMap<String, String>,
 
     pkg_symbols: Vec<String>,
     pkg_shlibs: Vec<String>,
@@ -1284,8 +1314,6 @@ struct Ctx {
     global_soname_used: HashMap<String, u64>,
     global_soname_needed: IndexMap<String, Vec<String>>,
     error_count: u32,
-
-    dpkg_db: Option<sigmaos_dpkg_query::DpkgDb>,
 }
 
 impl Ctx {
@@ -1363,7 +1391,8 @@ impl Ctx {
         find_library(soname, &rpath_out, format, "")
     }
 
-    /// `find_packages(\@paths)` — `dpkg-query --search` port.
+    /// `find_packages(\@paths)` — spawn `dpkg-query --search -- @files`
+    /// with `LC_ALL=C`, stderr to /dev/null, unchecked wait.
     fn find_packages(&mut self, paths: &[String]) -> HashMap<String, Vec<String>> {
         let mut files: Vec<String> = Vec::new();
         let mut pkgmatch: HashMap<String, Vec<String>> = HashMap::new();
@@ -1380,23 +1409,40 @@ impl Ctx {
         if files.is_empty() {
             return pkgmatch;
         }
-        if self.dpkg_db.is_none() {
-            self.dpkg_db = sigmaos_dpkg_query::DpkgDb::load(Path::new(&self.opts.admindir)).ok();
-        }
-        let mut out = String::new();
-        if let Some(db) = &mut self.dpkg_db {
-            if let Ok((o, _)) = sigmaos_dpkg_query::search_output(db, &files) {
-                out = o;
+        let mut cmd = Command::new("dpkg-query");
+        cmd.arg("--search")
+            .arg("--")
+            .args(&files)
+            .env("LC_ALL", "C")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let out = match cmd.output() {
+            Ok(o) => o,
+            Err(e) => {
+                sigmaos_dpkg_shlibs::set_errno(&e);
+                syserr("cannot execute dpkg-query");
             }
-        }
+        };
+        // `wait_child(no_check => 1)` — exit status ignored.
+        let _ = out.status;
+        let stdout = String::from_utf8_lossy(&out.stdout);
         static PKG_RE: OnceLock<Regex> = OnceLock::new();
         let pkg_re = PKG_RE.get_or_init(|| Regex::new(r"^([-a-z0-9+.:, ]+): (\/.*)$").unwrap());
-        for line in out.lines() {
+        for line in stdout.lines() {
+            let line = line.strip_suffix('\r').unwrap_or(line);
             if line.starts_with("local diversion ") || line.starts_with("diversion by") {
                 warn_s("diversions involved - output may be incorrect", &[]);
-                eprintln!(" {line}");
+                if let Err(e) = writeln!(std::io::stderr(), " {line}") {
+                    sigmaos_dpkg_shlibs::set_errno(&e);
+                    syserr("write diversion info to stderr");
+                }
             } else if let Some(c) = pkg_re.captures(line) {
-                let pkgs: Vec<String> = c[1].split(", ").map(|s| s.to_string()).collect();
+                // perl `split /, /, $pkgs` — drops trailing empty fields.
+                let mut pkgs: Vec<String> = c[1].split(", ").map(|s| s.to_string()).collect();
+                while pkgs.last().is_some_and(|p| p.is_empty()) {
+                    pkgs.pop();
+                }
                 let path = c[2].to_string();
                 let rp = realpath(&path);
                 self.cached_pkgmatch.insert(path.clone(), pkgs.clone());
@@ -1412,21 +1458,60 @@ impl Ctx {
         pkgmatch
     }
 
-    /// `get_control_path($pkg, $filetype)`.
+    /// `get_control_path($pkg, $filetype)` — spawn
+    /// `dpkg-query --control-path pkg filetype`, checked wait.
     fn get_control_path(&mut self, pkg: &str, filetype: &str) -> Option<String> {
-        if self.dpkg_db.is_none() {
-            self.dpkg_db = sigmaos_dpkg_query::DpkgDb::load(Path::new(&self.opts.admindir)).ok();
+        let mut cmd = Command::new("dpkg-query");
+        cmd.arg("--control-path")
+            .arg(pkg)
+            .arg(filetype)
+            .env("DPKG_ADMINDIR", &self.opts.admindir)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            // stderr is inherited like the perl spawn.
+            .stderr(Stdio::inherit());
+        let out = match cmd.output() {
+            Ok(o) => o,
+            Err(e) => {
+                sigmaos_dpkg_shlibs::set_errno(&e);
+                syserr("cannot execute dpkg-query");
+            }
+        };
+        // `wait_child` default → `subprocerr` on non-zero exit.
+        if !out.status.success() {
+            let cmdline = format!("dpkg-query --control-path {pkg} {filetype}");
+            match out.status.code() {
+                Some(code) if code >= 0 => error(&format!(
+                    "{cmdline} subprocess failed with exit status {code}"
+                )),
+                Some(_) | None => {
+                    // WIFSIGNALED — use the terminating signal when known.
+                    #[cfg(unix)]
+                    {
+                        use std::os::unix::process::ExitStatusExt;
+                        if let Some(sig) = out.status.signal() {
+                            error(&format!("{cmdline} subprocess was killed by signal {sig}"));
+                        }
+                    }
+                    error(&format!(
+                        "{cmdline} subprocess failed with unknown status code {}",
+                        out.status
+                    ));
+                }
+            }
         }
-        let db = self.dpkg_db.as_ref()?;
-        let res = db.resolve_singleton(pkg, "control-path").ok()?;
-        if res.blank {
-            return None;
+        let mut s = String::from_utf8_lossy(&out.stdout).to_string();
+        // perl `chomp` — strip one trailing "\n" (and a preceding "\r").
+        if s.ends_with('\n') {
+            s.pop();
+            if s.ends_with('\r') {
+                s.pop();
+            }
         }
-        let path = db.infodb_file_named(&res, filetype);
-        if path.is_file() {
-            Some(path.to_string_lossy().to_string())
-        } else {
+        if s.is_empty() {
             None
+        } else {
+            Some(s)
         }
     }
 
@@ -1463,10 +1548,15 @@ impl Ctx {
         let Some(minver) = minver else { return };
         let field = self.cur_field.clone();
         let deps = self.dependencies.entry(field).or_default();
-        // perl `split /\s*,\s*/` — whitespace around commas is consumed.
+        // perl `split /\s*,\s*/` — whitespace around commas is consumed,
+        // trailing empty fields dropped.
         static COMMA_RE: OnceLock<Regex> = OnceLock::new();
         let re = COMMA_RE.get_or_init(|| Regex::new(r"\s*,\s*").unwrap());
-        for subdep in re.split(dep) {
+        let mut subdeps: Vec<&str> = re.split(dep).collect();
+        while subdeps.last().is_some_and(|s| s.is_empty()) {
+            subdeps.pop();
+        }
+        for subdep in subdeps {
             let stored = deps.get(subdep).cloned();
             let should_insert = match &stored {
                 Some(stored) => {
@@ -1506,19 +1596,21 @@ impl Ctx {
             if !file_exists(&file) {
                 continue;
             }
-            if let Some(dep) = extract_from_shlibs(
-                soname,
-                &file,
-                &self.opts.packagetype,
-                &mut self.shlibs_cache,
-            ) {
+            if let Some(dep) =
+                extract_from_shlibs(soname, &file, &self.packagetype, &mut self.shlibs_cache)
+            {
                 dbg_s(1, " Found %s in %s", &[&dep, &file]);
                 let field = self.cur_field.clone();
                 let deps = self.dependencies.entry(field).or_default();
-                // perl `split(/,\s*/, $dep)` — only post-comma ws consumed.
+                // perl `split(/,\s*/, $dep)` — only post-comma ws consumed,
+                // trailing empty fields dropped.
                 static COMMA_NL_RE: OnceLock<Regex> = OnceLock::new();
                 let re = COMMA_NL_RE.get_or_init(|| Regex::new(r",\s*").unwrap());
-                for sub in re.split(&dep) {
+                let mut subs: Vec<&str> = re.split(&dep).collect();
+                while subs.last().is_some_and(|s| s.is_empty()) {
+                    subs.pop();
+                }
+                for sub in subs {
                     deps.insert(sub.to_string(), String::new());
                 }
                 return true;
@@ -1533,13 +1625,63 @@ impl Ctx {
 
 /// Run the full dpkg-shlibdeps pipeline. Diagnostics stream to
 /// stdout/stderr like the perl original; fatal paths exit the process.
-pub fn run(opts: ShlibdepsOptions) {
+/// `$0` as invoked — raw perl `warn` diagnostics embed the full path.
+static PROG0: OnceLock<String> = OnceLock::new();
+
+/// perl `warn()` dedup for repeated identical warnings on one line.
+static UNINIT_GT_WARNED: AtomicBool = AtomicBool::new(false);
+
+/// `Dpkg::Package::pkg_name_is_invalid` — package name validation.
+pub fn pkg_name_is_invalid(name: &str) -> Option<String> {
+    if name.is_empty() {
+        return Some("may not be empty string".to_string());
+    }
+    for c in name.chars() {
+        if !(c == '-' || c == '+' || c == '.' || c.is_ascii_digit() || c.is_ascii_lowercase()) {
+            return Some(format!("character '{c}' not allowed"));
+        }
+    }
+    let first = name.chars().next().unwrap();
+    if !(first.is_ascii_digit() || first.is_ascii_lowercase()) {
+        return Some("must start with an alphanumeric character".to_string());
+    }
+    None
+}
+
+/// `Dpkg::Control::Info` field fetch — lc key, undef value → None.
+fn stanza_field<'a>(stanza: &'a Stanza, name: &str) -> Option<&'a str> {
+    stanza.get(&name.to_lowercase()).and_then(|v| v.as_deref())
+}
+
+/// `find_custom_field($name)` + value fetch — field matching
+/// `/^X[SBC]*-<name>$/i` (keys are stored lowercase).
+fn custom_field(stanza: &Stanza, name: &str) -> Option<String> {
+    let pat = name.to_lowercase();
+    for (k, v) in stanza {
+        let Some(rest) = k.strip_prefix('x') else {
+            continue;
+        };
+        let rest = rest.trim_start_matches(['s', 'b', 'c']);
+        if let Some(r) = rest.strip_prefix('-') {
+            if r == pat {
+                return v.clone();
+            }
+        }
+    }
+    None
+}
+
+/// Run `dpkg-shlibdeps`; `prog0` is `$0` as invoked.
+pub fn run(opts: ShlibdepsOptions, prog0: &str) -> i32 {
+    let _ = PROG0.set(prog0.to_string());
     let mut ctx = Ctx {
         host_arch: sigmaos_dpkg_architecture::get_host_arch(),
         build_profiles: std::env::var("DEB_BUILD_PROFILES")
             .map(|v| perl_split_space(&v))
             .unwrap_or_default(),
         cur_field: String::new(),
+        packagetype: String::new(),
+        exec: IndexMap::new(),
         pkg_symbols: Vec::new(),
         pkg_shlibs: Vec::new(),
         pkg_root_dirs: Vec::new(),
@@ -1556,7 +1698,6 @@ pub fn run(opts: ShlibdepsOptions) {
         global_soname_used: HashMap::new(),
         global_soname_needed: IndexMap::new(),
         error_count: 0,
-        dpkg_db: None,
         opts,
     };
     set_debug_level(ctx.opts.debug);
@@ -1587,7 +1728,7 @@ pub fn run(opts: ShlibdepsOptions) {
         ctx.pkg_root_dirs = uniq.keys().cloned().collect();
     }
 
-    // debian/control → source fields → build API + build deps.
+    // `Dpkg::Control::Info->new()` — loads debian/control.
     let control_text = match read_file_maybe_compressed("debian/control") {
         Ok(t) => t,
         Err(e) => {
@@ -1595,26 +1736,75 @@ pub fn run(opts: ShlibdepsOptions) {
             syserr("cannot read debian/control");
         }
     };
-    let fields = parse_control_source_fields(&control_text);
-    let build_api = get_build_api(&fields);
-    // Expose the derived API to sigmaos-dpkg-shlibs path setup.
+    let info = parse_control_info(&control_text);
+
+    // `get_build_api($control)` — env or source build-depends scan.
+    let empty_stanza = Stanza::new();
+    let build_api = get_build_api(info.source.as_ref().unwrap_or(&empty_stanza));
+    // The perl module caches the value process-wide; our shlibs crate
+    // reads the same channel via DPKG_BUILD_API.
     if std::env::var("DPKG_BUILD_API").is_err() && build_api > 0 {
         std::env::set_var("DPKG_BUILD_API", build_api.to_string());
     }
+
+    // `--package` resolution against the control info.
+    let mut packagetype = ctx.opts.packagetype.clone();
+    let mut default_depfield: Option<String> = None;
+    if let Some(opkg) = &ctx.opts.oppackage {
+        let pkg = info
+            .get_pkg_by_name(opkg)
+            .unwrap_or_else(|| error(&format!("package {opkg} not in control info")));
+        if packagetype.is_none() {
+            packagetype = stanza_field(pkg, "Package-Type")
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+                .or_else(|| custom_field(pkg, "Package-Type"));
+        }
+        if stanza_field(pkg, "Essential") == Some("yes") {
+            default_depfield = Some("Pre-Depends".to_string());
+        }
+    }
+    let packagetype = packagetype.unwrap_or_else(|| "deb".to_string());
+    let default_depfield = default_depfield.unwrap_or_else(|| "Depends".to_string());
+
+    // `%exec` — depstrength winner per path.
+    let mut exec_map: IndexMap<String, String> = IndexMap::new();
+    for (path, depfield) in &ctx.opts.execs {
+        let depfield = depfield.clone().unwrap_or_else(|| default_depfield.clone());
+        if let Some(existing) = exec_map.get(path) {
+            let new_s = dep_field_strength(&depfield);
+            let old_s = dep_field_strength(existing);
+            if new_s.is_none() || old_s.is_none() {
+                // `undef > N` — perl warns once per identical warning.
+                if !UNINIT_GT_WARNED.swap(true, Ordering::Relaxed) {
+                    perl_warn("Use of uninitialized value in numeric gt (>)", prog0, 201);
+                }
+            }
+            if new_s.unwrap_or(0) > old_s.unwrap_or(0) {
+                exec_map.insert(path.clone(), depfield);
+            }
+        } else {
+            exec_map.insert(path.clone(), depfield);
+        }
+    }
+    ctx.exec = exec_map;
+    ctx.packagetype = packagetype;
 
     for libdir in ctx.opts.lib_dirs.clone() {
         add_library_dir(&libdir);
     }
 
-    let bd = deps_concat(&[
-        fields.get("Build-Depends").cloned(),
-        fields.get("Build-Depends-Arch").cloned(),
-    ]);
+    // `deps_concat($fields->{Build-Depends}, $fields->{Build-Depends-Arch})`
+    // — source stanza only, two fields.
+    let source = info.source.as_ref();
+    let field = |n: &str| source.and_then(|s| stanza_field(s, n)).map(str::to_string);
+    let bd = deps_concat(&[field("Build-Depends"), field("Build-Depends-Arch")]);
     ctx.build_deps = deps_parse(&bd, true, true, &ctx.host_arch, &ctx.build_profiles)
         .unwrap_or_else(|| error("cannot parse Build-Depends/Build-Depends-Arch field"));
 
     run_analysis(&mut ctx);
     write_substvars(&mut ctx);
+    0
 }
 
 /// Minimal glob for `debian/*/DEBIAN/*` patterns (perl `glob`).
@@ -1674,43 +1864,163 @@ fn glob_match(pat: &str, s: &str) -> bool {
     rec(&p, 0, &t, 0)
 }
 
-/// Extract source-stanza fields from `debian/control` text.
-fn parse_control_source_fields(text: &str) -> BTreeMap<String, String> {
-    let mut fields: BTreeMap<String, String> = BTreeMap::new();
-    let mut key: Option<String> = None;
-    for line in text.lines() {
-        if line.trim().is_empty() {
-            break; // end of first stanza
-        }
-        if line.starts_with(' ') || line.starts_with('\t') {
-            if let Some(k) = &key {
-                let cont = line.trim();
-                if let Some(v) = fields.get_mut(k) {
-                    if !v.is_empty() {
-                        v.push(' ');
-                    }
-                    v.push_str(cont);
-                }
-            }
+// ── Dpkg::Control::Info port ───────────────────────────────────────────
+
+/// One deb822 stanza: fields keyed by lowercase name (`Tie::FETCH` does
+/// `lc`), value `None` = field present with undef value.
+type Stanza = BTreeMap<String, Option<String>>;
+
+/// `Dpkg::Control::Info` — source stanza + binary package stanzas.
+struct ControlInfo {
+    source: Option<Stanza>,
+    packages: Vec<Stanza>,
+}
+
+impl ControlInfo {
+    /// `$c->get_pkg_by_name($name)` — first package stanza whose
+    /// `Package` field equals $name.
+    fn get_pkg_by_name(&self, name: &str) -> Option<&Stanza> {
+        self.packages
+            .iter()
+            .find(|p| p.get("package").and_then(|v| v.as_deref()) == Some(name))
+    }
+}
+
+/// `parse_error($desc, $fmt, ...)` — `error('syntax error in %s at
+/// line %d: %s')`.
+fn control_parse_error(desc: &str, line: usize, msg: &str) -> ! {
+    error(&format!("syntax error in {desc} at line {line}: {msg}"));
+}
+
+/// `Dpkg::Control::HashCore::parse` for one stanza. Returns the stanza
+/// (possibly empty → `defined($cf)` false) and the number of the last
+/// line consumed (`$.`).
+fn parse_control_stanza(lines: &[&str], start: usize, desc: &str) -> (Stanza, usize, usize) {
+    let mut fields: Stanza = BTreeMap::new();
+    let mut paraborder = true;
+    let mut cf: Option<String> = None;
+    let mut i = start;
+    while i < lines.len() {
+        let lineno = i + 1; // `$.` is 1-based
+        i += 1;
+        // `chomp` + `s/\s+$//` — trailing whitespace stripped.
+        let line = lines[i - 1].trim_end();
+        if line.is_empty() && paraborder {
             continue;
         }
-        if let Some((k, v)) = line.split_once(':') {
-            let k = k.trim().to_string();
-            if !k.is_empty() {
-                fields.insert(k.clone(), v.trim().to_string());
-                key = Some(k);
+        let lead = line.chars().next().unwrap_or('\0');
+        if lead == '#' {
+            continue;
+        }
+        paraborder = false;
+        // `split /\s*:\s*/, $_, 2` — the match eats whitespace around the
+        // first colon, so the name keeps any LEADING whitespace (which
+        // then fails the `^\S+?$` test and falls to continuation).
+        let (name, value) = match line.find(':') {
+            Some(idx) => (
+                line[..idx].trim_end().to_string(),
+                Some(line[idx + 1..].trim_start().to_string()),
+            ),
+            None => (line.to_string(), None),
+        };
+        // `$name =~ m/^\S+?$/` — no whitespace at all.
+        let name_ok = !name.is_empty() && !name.chars().any(|c| c.is_whitespace());
+        if name_ok {
+            if lead == '-' {
+                control_parse_error(desc, lineno, "field cannot start with a hyphen");
             }
+            let key = name.to_lowercase();
+            if fields.contains_key(&key) {
+                control_parse_error(desc, lineno, &format!("duplicate field {name} found"));
+            }
+            fields.insert(key.clone(), value);
+            cf = Some(key);
+        } else if let Some(rest) = line.strip_prefix(|c: char| c.is_whitespace()) {
+            // `m/^\s(\s*\S.*)$/` — continuation line.
+            let Some(cf_name) = &cf else {
+                control_parse_error(desc, lineno, "continued value line not in field");
+            };
+            let mut cont = rest.trim_start().to_string();
+            if !cont.is_empty() && cont.chars().all(|c| c == '.') {
+                cont.remove(0);
+            }
+            let entry = fields.entry(cf_name.clone()).or_default();
+            if let Some(v) = entry {
+                v.push('\n');
+                v.push_str(&cont);
+            } else {
+                // undef .= "\n$line" → "\n$line"
+                *entry = Some(format!("\n{cont}"));
+            }
+        } else if line.is_empty() {
+            // Finished parsing one stanza (`last`).
+            return (fields, lineno, i);
+        } else if line.starts_with("-----BEGIN PGP SIGNED MESSAGE-----") {
+            control_parse_error(desc, lineno, "OpenPGP signature not allowed here");
+        } else {
+            control_parse_error(
+                desc,
+                lineno,
+                "line with unknown format (not field-colon-value)",
+            );
         }
     }
-    fields
+    (fields, lines.len(), i)
+}
+
+/// `Dpkg::Control::Info->parse` — first stanza = source (requires
+/// `Source`), rest = packages (require `Package` + `Architecture`).
+fn parse_control_info(text: &str) -> ControlInfo {
+    let desc = "debian/control";
+    let lines: Vec<&str> = text.split('\n').collect();
+    // perl `while (<$fh>)` on "a\n" yields one line "a\n"; split('\n')
+    // leaves a trailing "" which perl never sees as a line.
+    let mut lines = lines;
+    if text.ends_with('\n') {
+        lines.pop();
+    }
+    let mut info = ControlInfo {
+        source: None,
+        packages: Vec::new(),
+    };
+    let mut pos = 0usize;
+    // First stanza (CTRL_TMPL_SRC).
+    let (stanza, end_line, next) = parse_control_stanza(&lines, pos, desc);
+    pos = next;
+    // `return defined($cf)` — a stanza with no field lines at all.
+    if stanza.is_empty() {
+        return info;
+    }
+    if !stanza.contains_key("source") {
+        control_parse_error(desc, end_line, "first stanza lacks a 'Source' field");
+    }
+    info.source = Some(stanza);
+    // Package stanzas (CTRL_TMPL_PKG) until parse() returns false.
+    loop {
+        let (stanza, end_line, next) = parse_control_stanza(&lines, pos, desc);
+        pos = next;
+        if stanza.is_empty() {
+            break;
+        }
+        if !stanza.contains_key("package") {
+            control_parse_error(desc, end_line, "stanza lacks the 'Package' field");
+        }
+        if !stanza.contains_key("architecture") {
+            control_parse_error(desc, end_line, "stanza lacks the 'Architecture' field");
+        }
+        info.packages.push(stanza);
+        if pos >= lines.len() {
+            break;
+        }
+    }
+    info
 }
 
 // ── analysis ───────────────────────────────────────────────────────────
 
 fn run_analysis(ctx: &mut Ctx) {
     let exec_files: Vec<(String, String)> = ctx
-        .opts
-        .targets
+        .exec
         .iter()
         .map(|(f, d)| (f.clone(), d.clone()))
         .collect();
@@ -1800,14 +2110,14 @@ fn run_analysis(ctx: &mut Ctx) {
                         && extract_from_shlibs(
                             soname,
                             &ctx.opts.shlibslocal,
-                            &ctx.opts.packagetype,
+                            &ctx.packagetype,
                             &mut ctx.shlibs_cache,
                         )
                         .is_some()
                     {
                         haslocaldep = true;
                     }
-                    if ctx.opts.packagetype == "deb" && !haslocaldep {
+                    if ctx.packagetype == "deb" && !haslocaldep {
                         symfile_path = ctx.find_symbols_file(pkg, soname, &lib);
                     }
                     if let Some(path) = &symfile_path {
@@ -1886,10 +2196,12 @@ fn run_analysis(ctx: &mut Ctx) {
                     ignore += 1;
                 }
                 if ignore == 0 {
-                    error(&format!(
-                        "no dependency information found for {lib} (used by {file})\n\
-                         Hint: check if the library actually comes from a package."
-                    ));
+                    err_s(
+                        "no dependency information found for %s (used by %s)",
+                        &[&lib, file],
+                    );
+                    sigmaos_dpkg_shlibs::hint("check if the library actually comes from a package");
+                    std::process::exit(1);
                 }
             }
         }
@@ -1978,7 +2290,7 @@ fn run_analysis(ctx: &mut Ctx) {
                                         );
                                     } else {
                                         warn_s(
-                                            "%s contains an unresolvable reference to symbol %s: it's probably a plugin",
+                                            "%s contains an unresolvable reference to symbol %s: it is probably a plugin",
                                             &[file, &print_name],
                                         );
                                     }
@@ -2154,15 +2466,18 @@ fn write_substvars(ctx: &mut Ctx) {
                     }
                     let mut t = templ.clone();
                     let ver = map.get(templ).cloned().unwrap_or_default();
-                    // is_valid() && as_string() — non-empty valid versions only.
-                    let subst = if !ver.is_empty() && debian_version_is_valid(&ver) {
+                    // `->is_valid() and ->as_string()` — non-empty valid
+                    // versions only (version_check semantics).
+                    let subst = if !ver.is_empty() && sigmaos_dpkg_shlibs::version_is_valid(&ver) {
                         format!("(>= {ver})")
                     } else {
                         String::new()
                     };
-                    // perl `s/#MINVER#/.../` replaces the first occurrence only.
-                    if let Some(pos) = t.find("#MINVER#") {
-                        t.replace_range(pos..pos + 8, &subst);
+                    // `s/#MINVER#/.../g` — all occurrences.
+                    if subst.is_empty() {
+                        t = t.replace("#MINVER#", "");
+                    } else {
+                        t = t.replace("#MINVER#", &subst);
                     }
                     t = t.split_whitespace().collect::<Vec<_>>().join(" ");
                     parts.push(t);

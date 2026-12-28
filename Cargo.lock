@@ -338,7 +338,7 @@ dependencies = [
 [[package]]
 name = "sigmaos-dpkg-shlibs"
 version = "0.1.0"
-source = "git+https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-shlibs.git?rev=4cb082620bf694a6e94dd6071405862595f4c829#4cb082620bf694a6e94dd6071405862595f4c829"
+source = "git+https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-shlibs.git?rev=562c31c23f13c5639a7bf37114a8d67ad476fab1#562c31c23f13c5639a7bf37114a8d67ad476fab1"
 dependencies = [
  "regex",
  "sigmaos-dpkg-architecture",

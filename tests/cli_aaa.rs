@@ -228,3 +228,122 @@ fn dep_field_strength_ordering() {
     assert!(stdout.contains("shlibs:Depends="), "stdout: {stdout}");
     assert!(!stdout.contains("shlibs:Suggests="), "stdout: {stdout}");
 }
+
+// ── Test 11: --warnings=<names> accepts known warning names ───────────
+
+#[test]
+fn warnings_names_accepted() {
+    // Arrange
+    let dir = tmp_dir("warnnames");
+    write_control(&dir);
+    // Act — unknown option would exit 2; known names proceed to analysis.
+    let out = Command::new(bin())
+        .args(["--warnings=symbol-not-found,avoidable-dependency", "-e"])
+        .arg(dir.join("nonexistent-bin"))
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    // Assert — fails later on the missing binary, not on option parsing.
+    std::fs::remove_dir_all(&dir).ok();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!stderr.contains("unknown option"), "stderr: {stderr}");
+}
+
+// ── Test 12: --warnings=<bogus> warns (uninit sum) and continues ──────
+
+#[test]
+fn warnings_bogus_warns_and_continues() {
+    // Arrange — `bogus` matches the [a-z,-]+ names regex; the unknown
+    // name contributes undef to sum() → uninit warning, warnings=0.
+    let dir = tmp_dir("warnbogus");
+    write_control(&dir);
+    // Act
+    let out = Command::new(bin())
+        .arg("--warnings=bogus")
+        .arg("-e")
+        .arg("x")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    // Assert — proceeds to analysis (fails on missing binary), warning
+    // emitted, no usage error.
+    std::fs::remove_dir_all(&dir).ok();
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("uninitialized value"), "stderr: {stderr}");
+    assert!(!stderr.contains("unknown option"), "stderr: {stderr}");
+}
+
+// ── Test 13: --package=<invalid> dies with invalid package name ───────
+
+#[test]
+fn package_invalid_name_errors() {
+    // Arrange
+    let dir = tmp_dir("pkginvalid");
+    write_control(&dir);
+    // Act
+    let out = Command::new(bin())
+        .args(["--package=BAD_NAME", "-e"])
+        .arg("x")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    // Assert
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("invalid package name 'BAD_NAME'"),
+        "stderr: {stderr}"
+    );
+}
+
+// ── Test 14: duplicate control field is a parse error ─────────────────
+
+#[test]
+fn control_duplicate_field_errors() {
+    // Arrange
+    let dir = tmp_dir("ctrldup");
+    std::fs::create_dir_all(dir.join("debian")).unwrap();
+    std::fs::write(
+        dir.join("debian/control"),
+        "Source: a\nSource: b\n\nPackage: p\nArchitecture: any\n",
+    )
+    .unwrap();
+    // Act
+    let out = Command::new(bin())
+        .arg("-e")
+        .arg("x")
+        .current_dir(&dir)
+        .output()
+        .unwrap();
+    // Assert
+    std::fs::remove_dir_all(&dir).ok();
+    assert!(!out.status.success());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("syntax error in debian/control"),
+        "stderr: {stderr}"
+    );
+    assert!(stderr.contains("duplicate field"), "stderr: {stderr}");
+}
+
+// ── Test 15: pkg_name_is_invalid unit coverage ────────────────────────
+
+#[test]
+fn pkg_name_validation() {
+    use sigmaos_dpkg_shlibdeps::pkg_name_is_invalid;
+    // Arrange & Act & Assert
+    assert_eq!(
+        pkg_name_is_invalid(""),
+        Some("may not be empty string".to_string())
+    );
+    assert_eq!(pkg_name_is_invalid("9lives"), None);
+    assert_eq!(pkg_name_is_invalid("my-pkg+1.2"), None);
+    assert!(pkg_name_is_invalid("Bad")
+        .unwrap()
+        .contains("character 'B'"));
+    assert_eq!(
+        pkg_name_is_invalid("-lead"),
+        Some("must start with an alphanumeric character".to_string())
+    );
+}
