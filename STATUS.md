@@ -57,7 +57,7 @@ GPL-3.0-or-later, SigmaOS identity, no upstream references, fail-fast, secure de
 
 - **Declared maturity:** `Stable`
 - **Next milestone:** re-run differential sweep on dpkg point releases
-- **Test evidence:** cargo test: 10 AAA CLI integration tests green; clippy/fmt clean; differential vs dpkg-shlibdeps 1.22.6 re-verified 2026-12-23 on synthetic ELF+shlibs fixtures: all joined-option scenarios byte-identical (stdout/stderr/rc); known edges: --version branding, -v stdout/stderr interleave under merged 2>&1, perl-hash positional order; tests/build-deb.sh PASS
+- **Test evidence:** cargo test: 15 AAA CLI integration tests green; clippy/fmt clean; differential vs dpkg-shlibdeps 1.23.7: 96 scenarios byte-identical (stdout/stderr/rc + substvars) on synthetic ELF+shlibs fixtures incl. Control::Info errors, dpkg-query spawns, build-api, warnings names; known nondeterminism: perl hash order in %exec/%depseen (real-vs-real varies); tests/build-deb.sh PASS
 - Declared next milestone: re-run differential sweep on dpkg point releases
 - Regression-watch: keep parity audits green, respond to fleet issues, and document behavior changes in `wiki/`.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
