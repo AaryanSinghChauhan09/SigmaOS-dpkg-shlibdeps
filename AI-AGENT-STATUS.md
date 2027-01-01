@@ -8,15 +8,15 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Component:** SigmaOS-dpkg-shlibdeps
 - **Description:** dpkg-shlibdeps-compatible shared library dependency resolver: analyses ELF binaries, resolves NEEDED libs via shlibs/symbols files, writes shlibs:Depends into debian/substvars
-- **Implementation:** Rust — 3 source file(s), ~2673 LOC + 3 shell script(s), ~137 LOC
+- **Implementation:** Rust — 3 source file(s), ~3150 LOC + 3 shell script(s), ~180 LOC
 - **Language:** rust · **Maturity:** Stable
 - **Tests:** `tests/` present · **CI workflows:** 1
-- **Last commit:** skills: add 10-distro parity benchmarks (2026-12-24)
+- **Last commit:** docs(wiki): add _Sidebar.md navigation generated from wiki pages (2027-01-01)
 - **Working tree:** clean
 
 ## Connection status
 
-- **Origin:** https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-shlibdeps.git
+- **Origin:** https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-shlibdeps
 - **Unpushed commits:** 0
 - **Registry:** declared in COMPONENTS.toml
 - **Interconnect:** `tools-sigmaos.sh` present
@@ -27,7 +27,7 @@ state. Regenerate rather than hand-editing; per-repo truth lives in
 
 - **Declared maturity:** `Stable`
 - **Next milestone:** re-run differential sweep on dpkg point releases
-- **Test evidence:** cargo test: 10 AAA CLI integration tests green; clippy/fmt clean; differential vs dpkg-shlibdeps 1.22.6 re-verified 2026-12-23 on synthetic ELF+shlibs fixtures: all joined-option scenarios byte-identical (stdout/stderr/rc); known edges: --version branding, -v stdout/stderr interleave under merged 2>&1, perl-hash positional order; tests/build-deb.sh PASS
+- **Test evidence:** cargo test: 15 AAA CLI integration tests green; clippy/fmt clean; differential vs dpkg-shlibdeps 1.23.7: 96 scenarios byte-identical (stdout/stderr/rc + substvars) on synthetic ELF+shlibs fixtures incl. Control::Info errors, dpkg-query spawns, build-api, warnings names; known nondeterminism: perl hash order in %exec/%depseen (real-vs-real varies); tests/build-deb.sh PASS
 - Declared next milestone: re-run differential sweep on dpkg point releases
 - Regression-watch: keep parity audits green, respond to fleet issues, and document behavior changes in `wiki/`.
 - Agent entry points: `AGENTS.md` (rules), `STATUS.md` (current state + fleet connections), `COMPONENT.toml` (contract), `wiki/` (full docs).
