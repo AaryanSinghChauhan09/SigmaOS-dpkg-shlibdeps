@@ -1,0 +1,1 @@
+**SigmaOS-dpkg-shlibdeps** · [Repository](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-shlibdeps) · [Issues](https://github.com/AaryanSinghChauhan09/SigmaOS-dpkg-shlibdeps/issues) · [SigmaOS Wiki](https://github.com/AaryanSinghChauhan09/SigmaOS/wiki)
